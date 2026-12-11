@@ -1,0 +1,47 @@
+name: ump_pos_cafe_demo
+description: "Aplikasi Flutter demo POS Mode F&B Cafe (Offline-First) sebagai objek studi kasus pembelajaran struktur proyek dan handover Flutter."
+publish_to: 'none'
+
+# Format versi: MAJOR.MINOR.PATCH+BUILD_NUMBER
+# Contoh: 1.0.0+1 -> versionName = 1.0.0, versionCode = 1 (Android / iOS)
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.3
+
+# Daftar package (pustaka eksternal) yang digunakan oleh aplikasi saat berjalan.
+# Setiap package dikelola oleh pub.dev dan diunduh otomatis melalui perintah: flutter pub get
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+
+  # 1. State Management: menghubungkan data/logika bisnis dengan tampilan layar (UI)
+  provider: ^6.1.6
+
+  # 2. Penyimpanan Lokal (Offline-First): menyimpan open bill & transaksi di perangkat saat offline
+  #    (Pada skala produksi dengan ribuan SKU, biasanya dilengkapi database lokal sqflite / drift)
+  shared_preferences: ^2.5.6
+
+  # 3. Koneksi Server / Backend API: mengirim data transaksi ke Web Dashboard Pusat (Laravel / Go)
+  http: ^1.7.0
+
+  # 4. Konfigurasi Environment: membaca parameter server & cabang dari file .env / .env.example
+  flutter_dotenv: ^6.0.2
+
+  # 5. Format Lokal: format mata uang Rupiah (IDR) dan penanggalan Indonesia
+  intl: ^0.20.3
+
+# Daftar package yang hanya dipakai saat pengembangan dan pengujian (tidak ikut terpasang di aplikasi rilis)
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  # Aset yang dibundel ke dalam aplikasi
+  assets:
+    - .env.example
