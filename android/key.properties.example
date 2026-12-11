@@ -1,0 +1,9 @@
+# Template berkas android/key.properties (AMAN masuk GitHub sebagai contoh)
+# Untuk build rilis Play Store, salin file ini menjadi "android/key.properties"
+# lalu isi dengan password dan path keystore (.jks) asli Anda.
+# File "android/key.properties" asli sudah diblokir di .gitignore.
+
+storePassword=ISI_PASSWORD_KEYSTORE_ANDA
+keyPassword=ISI_PASSWORD_KEY_ANDA
+keyAlias=upload
+storeFile=../upload-keystore.jks

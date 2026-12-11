@@ -23,6 +23,19 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final pos = context.watch<PosProvider>();
+    final isCompact = MediaQuery.sizeOf(context).width < 820;
+
+    final bodyContent = switch (_activeTabIndex) {
+      0 => _CashierWorkspace(
+          isCompact: isCompact,
+          onOpenTables: () => setState(() => _activeTabIndex = 1),
+        ),
+      1 => _TablesWorkspace(onSelectTable: (tableId) {
+          pos.selectTable(tableId);
+          setState(() => _activeTabIndex = 0);
+        }),
+      _ => const _SyncHistoryWorkspace(),
+    };
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -44,60 +57,87 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
           ],
         ),
         actions: [
-          _ModeStatusChip(
-            isOffline: pos.isOfflineSimulation,
-            pendingCount: pos.pendingSyncCount,
-            onToggle: () => pos.toggleOfflineMode(!pos.isOfflineSimulation),
-          ),
+          if (!isCompact)
+            _ModeStatusChip(
+              isOffline: pos.isOfflineSimulation,
+              pendingCount: pos.pendingSyncCount,
+              onToggle: () => pos.toggleOfflineMode(!pos.isOfflineSimulation),
+            ),
           const SizedBox(width: 12),
         ],
       ),
-      body: Row(
-        children: [
-          NavigationRail(
-            selectedIndex: _activeTabIndex,
-            onDestinationSelected: (idx) => setState(() => _activeTabIndex = idx),
-            backgroundColor: Colors.white,
-            labelType: NavigationRailLabelType.all,
-            destinations: [
-              const NavigationRailDestination(
-                icon: Icon(Icons.point_of_sale_outlined),
-                selectedIcon: Icon(Icons.point_of_sale),
-                label: Text('Kasir'),
-              ),
-              NavigationRailDestination(
-                icon: Badge(
-                  isLabelVisible: pos.openBills.isNotEmpty,
-                  label: Text('${pos.openBills.length}'),
-                  child: const Icon(Icons.table_restaurant_outlined),
+      body: isCompact
+          ? bodyContent
+          : Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: _activeTabIndex,
+                  onDestinationSelected: (idx) =>
+                      setState(() => _activeTabIndex = idx),
+                  backgroundColor: Colors.white,
+                  labelType: NavigationRailLabelType.all,
+                  destinations: [
+                    const NavigationRailDestination(
+                      icon: Icon(Icons.point_of_sale_outlined),
+                      selectedIcon: Icon(Icons.point_of_sale),
+                      label: Text('Kasir'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Badge(
+                        isLabelVisible: pos.openBills.isNotEmpty,
+                        label: Text('${pos.openBills.length}'),
+                        child: const Icon(Icons.table_restaurant_outlined),
+                      ),
+                      selectedIcon: const Icon(Icons.table_restaurant),
+                      label: const Text('Meja'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Badge(
+                        isLabelVisible: pos.pendingSyncCount > 0,
+                        label: Text('${pos.pendingSyncCount}'),
+                        child: const Icon(Icons.sync_outlined),
+                      ),
+                      selectedIcon: const Icon(Icons.sync),
+                      label: const Text('Sinkron'),
+                    ),
+                  ],
                 ),
-                selectedIcon: const Icon(Icons.table_restaurant),
-                label: const Text('Meja'),
-              ),
-              NavigationRailDestination(
-                icon: Badge(
-                  isLabelVisible: pos.pendingSyncCount > 0,
-                  label: Text('${pos.pendingSyncCount}'),
-                  child: const Icon(Icons.sync_outlined),
+                const VerticalDivider(width: 1, thickness: 1),
+                Expanded(child: bodyContent),
+              ],
+            ),
+      bottomNavigationBar: isCompact
+          ? NavigationBar(
+              selectedIndex: _activeTabIndex,
+              onDestinationSelected: (idx) =>
+                  setState(() => _activeTabIndex = idx),
+              destinations: [
+                const NavigationDestination(
+                  icon: Icon(Icons.point_of_sale_outlined),
+                  selectedIcon: Icon(Icons.point_of_sale),
+                  label: 'Kasir',
                 ),
-                selectedIcon: const Icon(Icons.sync),
-                label: const Text('Sinkron'),
-              ),
-            ],
-          ),
-          const VerticalDivider(width: 1, thickness: 1),
-          Expanded(
-            child: switch (_activeTabIndex) {
-              0 => _CashierWorkspace(onOpenTables: () => setState(() => _activeTabIndex = 1)),
-              1 => _TablesWorkspace(onSelectTable: (tableId) {
-                  pos.selectTable(tableId);
-                  setState(() => _activeTabIndex = 0);
-                }),
-              _ => const _SyncHistoryWorkspace(),
-            },
-          ),
-        ],
-      ),
+                NavigationDestination(
+                  icon: Badge(
+                    isLabelVisible: pos.openBills.isNotEmpty,
+                    label: Text('${pos.openBills.length}'),
+                    child: const Icon(Icons.table_restaurant_outlined),
+                  ),
+                  selectedIcon: const Icon(Icons.table_restaurant),
+                  label: 'Meja',
+                ),
+                NavigationDestination(
+                  icon: Badge(
+                    isLabelVisible: pos.pendingSyncCount > 0,
+                    label: Text('${pos.pendingSyncCount}'),
+                    child: const Icon(Icons.sync_outlined),
+                  ),
+                  selectedIcon: const Icon(Icons.sync),
+                  label: 'Sinkron',
+                ),
+              ],
+            )
+          : null,
     );
   }
 }
@@ -133,8 +173,12 @@ class _ModeStatusChip extends StatelessWidget {
 }
 
 class _CashierWorkspace extends StatelessWidget {
-  const _CashierWorkspace({required this.onOpenTables});
+  const _CashierWorkspace({
+    required this.isCompact,
+    required this.onOpenTables,
+  });
 
+  final bool isCompact;
   final VoidCallback onOpenTables;
 
   Future<void> _onMenuTap(BuildContext context, CafeMenuItem item) async {
@@ -190,143 +234,198 @@ class _CashierWorkspace extends StatelessWidget {
     final pos = context.watch<PosProvider>();
     final menus = pos.filteredMenus;
 
-    return Row(
-      children: [
-        // Panel Kiri: Pencarian, Kategori, dan Grid Menu Cafe
-        Expanded(
-          flex: 7,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final menuCatalogPanel = Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  onChanged: pos.setSearchQuery,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Cari menu atau kode SKU...',
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton.icon(
+                onPressed: onOpenTables,
+                icon: const Icon(Icons.table_restaurant, size: 18),
+                label: Text(pos.selectedTableLabel),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        onChanged: pos.setSearchQuery,
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search),
-                          hintText: 'Cari menu atau kode SKU...',
-                          filled: true,
-                          fillColor: Colors.white,
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    OutlinedButton.icon(
-                      onPressed: onOpenTables,
-                      icon: const Icon(Icons.table_restaurant, size: 18),
-                      label: Text('Aktif: ${pos.selectedTableLabel}'),
-                    ),
-                  ],
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: const Text('Semua Menu'),
+                    selected: pos.selectedCategory == null,
+                    onSelected: (_) => pos.setCategory(null),
+                  ),
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Semua Menu'),
-                      selected: pos.selectedCategory == null,
-                      onSelected: (_) => pos.setCategory(null),
+                ...MenuCategory.values.map(
+                  (category) => Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(category.label),
+                      selected: pos.selectedCategory == category,
+                      onSelected: (_) => pos.setCategory(category),
                     ),
-                    ...MenuCategory.values.map(
-                      (category) => ChoiceChip(
-                        label: Text(category.label),
-                        selected: pos.selectedCategory == category,
-                        onSelected: (_) => pos.setCategory(category),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Expanded(
-                  child: GridView.builder(
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 250,
-                      mainAxisExtent: 174,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                    ),
-                    itemCount: menus.length,
-                    itemBuilder: (context, index) {
-                      final menu = menus[index];
-                      return Card(
-                        elevation: 0,
-                        color: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          side: const BorderSide(color: Color(0xFFE2E8F0)),
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => _onMenuTap(context, menu),
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(
-                                      menu.sku,
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: Color(0xFF64748B),
-                                      ),
-                                    ),
-                                    Text(
-                                      menu.category.station,
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w600,
-                                        color: Color(0xFF334155),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  menu.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                const Spacer(),
-                                Text(
-                                  CurrencyFormatter.formatRupiah(menu.basePrice),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                    color: Color(0xFF0F172A),
-                                  ),
-                                ),
-                                if (menu.hasCustomization)
-                                  const Text(
-                                    'Varian / Topping tersedia',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: Color(0xFF64748B),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
                   ),
                 ),
               ],
             ),
           ),
-        ),
+          const SizedBox(height: 14),
+          Expanded(
+            child: GridView.builder(
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: isCompact ? 200 : 250,
+                mainAxisExtent: 174,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+              ),
+              itemCount: menus.length,
+              itemBuilder: (context, index) {
+                final menu = menus[index];
+                return Card(
+                  elevation: 0,
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _onMenuTap(context, menu),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                menu.sku,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                              Text(
+                                menu.category.station,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF334155),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            menu.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            CurrencyFormatter.formatRupiah(menu.basePrice),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          if (menu.hasCustomization)
+                            const Text(
+                              'Varian / Topping',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (isCompact) {
+      return Column(
+        children: [
+          Expanded(child: menuCatalogPanel),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Open Bill - ${pos.selectedTableLabel} (${pos.currentOpenBill?.totalItems ?? 0} item)',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                      Text(
+                        CurrencyFormatter.formatRupiah(pos.currentGrandTotal),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                FilledButton(
+                  onPressed: pos.currentItems.isEmpty
+                      ? null
+                      : () => _onCheckout(context),
+                  child: const Text('Bayar'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        // Panel Kiri: Pencarian, Kategori, dan Grid Menu Cafe
+        Expanded(flex: 7, child: menuCatalogPanel),
         const VerticalDivider(width: 1, thickness: 1),
         // Panel Kanan: Keranjang Open Bill, Cetak Tiket Dapur, Pembayaran
         SizedBox(
